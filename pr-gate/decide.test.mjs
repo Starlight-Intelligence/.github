@@ -101,7 +101,7 @@ test('a clean head review is not vetoed by metadata in its summary comment', () 
 // footer is trimmed. The clean code review names the head, while the security block names an older
 // commit and carries the P0 threshold that the gate at e3faf85 read as a finding.
 const codexSummary = (finding = '') => {
-  const older = '31a16a89e5feee692c5120e5eb4a3becc78b5daf';
+  const older = '0f1e2d3c4b5a69788796a5b4c3d2e1f001234567';
   const at = '2026-12-22T04:18:42.417314Z';
   return {
     user: codexBot,
