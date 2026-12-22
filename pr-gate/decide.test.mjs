@@ -96,6 +96,80 @@ test('a clean head review is not vetoed by metadata in its summary comment', () 
   assert.equal(d.ok, true, JSON.stringify(d));
 });
 
+// The rolling "Codex Review Summary" comment as Codex posted it on a consumer PR, captured from
+// GitHub's full-media API on 2026-12-22. Repository, PR number and commit ids are replaced; the
+// footer is trimmed. The clean code review names the head, while the security block names an older
+// commit and carries the P0 threshold that the gate at e3faf85 read as a finding.
+const codexSummary = (finding = '') => {
+  const older = '0f1e2d3c4b5a69788796a5b4c3d2e1f001234567';
+  const at = '2026-12-22T04:18:42.417314Z';
+  return {
+    user: codexBot,
+    body: `<!-- codex-pull-request-review-summary -->
+<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},"security_review":{"commit_sha":"${older}","has_any_findings":null,"has_unresolved_findings":null,"status":"completed"}} -->
+<!-- codex-security-review:v1 {"blockingSeverityThreshold":"P0","headSha":"${older}","mergeGateEnabled":false,"pullRequestNumber":1,"repository":"example/repo","status":"completed"} -->
+<details>
+<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>
+
+This comment shows the latest Codex review activity on this pull request.
+
+| Review | Status | Commit | Review trigger |
+| --- | --- | --- | --- |
+| 📝 **Code Review** | ✅ **Completed** <relative-time datetime="${at}">${at}</relative-time> | \`${HEAD.slice(0, 7)}\` | Manual request |
+| 🔒 **Security Review** | ✅ **Completed** <relative-time datetime="${at}">${at}</relative-time> | \`${older.slice(0, 7)}\` | Draft marked ready |
+
+${finding}
+</details>`,
+    bodyText: `Codex Review Summary: ✅ Completed
+This comment shows the latest Codex review activity on this pull request.
+
+Review
+Status
+Commit
+Review trigger
+
+📝 Code Review
+✅ Completed ${at}
+${HEAD.slice(0, 7)}
+Manual request
+
+🔒 Security Review
+✅ Completed ${at}
+${older.slice(0, 7)}
+Draft marked ready
+
+${finding}`,
+    bodyHTML: `<details>
+<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>
+<p dir="auto">This comment shows the latest Codex review activity on this pull request.</p>
+<markdown-accessiblity-table><table role="table">
+<thead><tr><th>Review</th><th>Status</th><th>Commit</th><th>Review trigger</th></tr></thead>
+<tbody>
+<tr><td>📝 <strong>Code Review</strong></td><td>✅ <strong>Completed</strong> <relative-time datetime="${at}">${at}</relative-time></td><td><code class="notranslate">${HEAD.slice(0, 7)}</code></td><td>Manual request</td></tr>
+<tr><td>🔒 <strong>Security Review</strong></td><td>✅ <strong>Completed</strong> <relative-time datetime="${at}">${at}</relative-time></td><td><code class="notranslate">${older.slice(0, 7)}</code></td><td>Draft marked ready</td></tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p dir="auto">${finding}</p>
+</details>`,
+  };
+};
+
+test('a real clean Codex summary comment neither blocks the head nor signs it off', () => {
+  const d = decide(base({ reviews: [], comments: [codexSummary()] }));
+  assert.deepEqual(d.reasons, []);
+  assert.equal(d.ok, false);
+  assert.deepEqual(d.signers, []);
+  assert.match(d.waiting.join(), /needs a review from a harness other than claude/);
+});
+
+test('a visible P0/P1 inside that same summary comment still blocks the head', () => {
+  for (const severity of ['P0', 'P1']) {
+    const d = decide(base({ comments: [codexSummary(`${severity}: auth bypass remains.`)] }));
+    assert.equal(d.ok, false, severity);
+    assert.match(d.reasons.join(), /blocked on this commit by codex/, severity);
+  }
+});
+
 test('metadata does not veto a clean review or replace its commit binding', () => {
   for (const state of ['COMMENTED', 'APPROVED']) {
     const review = { ...cleanReview, state, body: `${codexMetadata()}\nDidn't find any major issues.`, bodyText: "Didn't find any major issues." };
